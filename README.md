@@ -160,6 +160,14 @@ php tests/e2e-tests.php
 php database/seed.php
 ```
 
+With Docker, run them inside the web container:
+
+```bash
+docker compose exec web php tests/unit-tests.php
+docker compose exec -e BASE_URL=http://localhost web php tests/e2e-tests.php
+docker compose exec web php database/seed.php
+```
+
 The unit tests cover the consultation steps, file type detection, path tricks, passwords, exam scoring, rubrics and the Markdown renderer.
 
 The end-to-end tests sign in as each role and try the things that should fail:
