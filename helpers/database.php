@@ -1,6 +1,10 @@
 <?php
 
-const DB_FILE = ROOT . '/storage/aetheris.sqlite';
+function db_setting(string $name, string $default): string
+{
+    $value = getenv($name);
+    return $value === false ? $default : $value;
+}
 
 function db(): PDO
 {
@@ -8,17 +12,26 @@ function db(): PDO
     if ($pdo) {
         return $pdo;
     }
-    $isNew = !file_exists(DB_FILE);
-    if (!is_dir(dirname(DB_FILE))) {
-        mkdir(dirname(DB_FILE), 0775, true);
-    }
-    $pdo = new PDO('sqlite:' . DB_FILE, null, null, [
+    $host = db_setting('DB_HOST', '127.0.0.1');
+    $port = db_setting('DB_PORT', '3306');
+    $name = db_setting('DB_NAME', 'aetheris');
+    $options = [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-    ]);
-    $pdo->exec('PRAGMA foreign_keys = ON');
-    $pdo->exec('PRAGMA busy_timeout = 5000');
-    if ($isNew) {
+        PDO::MYSQL_ATTR_INIT_COMMAND => "SET time_zone = '+00:00'",
+    ];
+    $connect = fn (string $dsn) => new PDO($dsn, db_setting('DB_USER', 'root'), db_setting('DB_PASS', ''), $options);
+    try {
+        $pdo = $connect("mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4");
+    } catch (PDOException $err) {
+        if ((int) ($err->errorInfo[1] ?? 0) !== 1049) {
+            throw $err;
+        }
+        $server = $connect("mysql:host=$host;port=$port;charset=utf8mb4");
+        $server->exec('CREATE DATABASE `' . sql_identifier($name) . '` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci');
+        $pdo = $connect("mysql:host=$host;port=$port;dbname=$name;charset=utf8mb4");
+    }
+    if (!$pdo->query("SHOW TABLES LIKE 'users'")->fetchColumn()) {
         $pdo->exec(file_get_contents(ROOT . '/database/schema.sql'));
     }
     return $pdo;
