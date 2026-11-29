@@ -193,14 +193,12 @@ function old(string $key, string $default = ''): string
 function rate_limit(string $key, int $limit, int $windowSeconds): bool
 {
     $now = time();
-    $row = one('SELECT count, reset_at FROM rate_limits WHERE rate_key = ?', [$key]);
-    if (!$row || $row['reset_at'] <= $now) {
-        query('INSERT INTO rate_limits (rate_key, count, reset_at) VALUES (?, 1, ?)
-               ON DUPLICATE KEY UPDATE count = 1, reset_at = ?', [$key, $now + $windowSeconds, $now + $windowSeconds]);
-        return true;
-    }
-    query('UPDATE rate_limits SET count = count + 1 WHERE rate_key = ?', [$key]);
-    return $row['count'] + 1 <= $limit;
+    $resetAt = $now + $windowSeconds;
+    $stmt = query('INSERT INTO rate_limits (rate_key, count, reset_at) VALUES (?, 1, ?)
+        ON DUPLICATE KEY UPDATE count = LAST_INSERT_ID(IF(reset_at <= ?, 1, count + 1)), reset_at = IF(reset_at <= ?, ?, reset_at)',
+        [$key, $resetAt, $now, $now, $resetAt]);
+    $count = $stmt->rowCount() === 1 ? 1 : (int) db()->lastInsertId();
+    return $count <= $limit;
 }
 
 function limit_or_fail(string $key, int $limit, int $windowSeconds, string $message): void
@@ -214,6 +212,36 @@ function limit_or_fail(string $key, int $limit, int $windowSeconds, string $mess
 function clear_rate_limit(string $key): void
 {
     query('DELETE FROM rate_limits WHERE rate_key = ?', [$key]);
+}
+
+function app_secret(): string
+{
+    static $secret = null;
+    if ($secret !== null) {
+        return $secret;
+    }
+    $env = getenv('APP_KEY');
+    if (is_string($env) && strlen($env) >= 32) {
+        return $secret = $env;
+    }
+    $file = ROOT . '/storage/app.key';
+    $key = is_file($file) ? trim((string) file_get_contents($file)) : '';
+    if (strlen($key) < 64) {
+        if (!is_dir(dirname($file))) {
+            mkdir(dirname($file), 0770, true);
+        }
+        $handle = @fopen($file, 'x');
+        if ($handle) {
+            $key = bin2hex(random_bytes(32));
+            fwrite($handle, $key);
+            fclose($handle);
+            @chmod($file, 0600);
+        } else {
+            usleep(50000);
+            $key = trim((string) file_get_contents($file));
+        }
+    }
+    return $secret = $key;
 }
 
 function client_ip(): string

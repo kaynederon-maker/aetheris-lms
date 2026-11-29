@@ -21,11 +21,13 @@ function generate_join_code(): string
     return $code;
 }
 
-const PASSWORD_HINT = 'At least 10 characters with an uppercase letter, a lowercase letter and a number.';
+const PASSWORD_HINT = '10 to 72 characters with an uppercase letter, a lowercase letter and a number.';
+
+const PASSWORD_MAX_BYTES = 72;
 
 function password_problem(string $password): ?string
 {
-    $ok = strlen($password) >= 10 && strlen($password) <= 128
+    $ok = mb_strlen($password) >= 10 && strlen($password) <= PASSWORD_MAX_BYTES
         && preg_match('/[a-z]/', $password) && preg_match('/[A-Z]/', $password) && preg_match('/\d/', $password);
     return $ok ? null : PASSWORD_HINT;
 }
@@ -159,15 +161,26 @@ function finalize_attempt(array $attempt, bool $automatic): array
     if ($attempt['submitted_at']) {
         return $attempt;
     }
-    $questions = all('SELECT id, type, correct_index, points FROM questions WHERE exam_id = ?', [$attempt['exam_id']]);
-    $score = score_attempt($questions, json_decode($attempt['answers'], true) ?: []);
-    $submittedAt = gmdate('Y-m-d H:i:s', min(time(), ts($attempt['deadline_at']) + EXAM_GRACE_SECONDS));
-    update('exam_attempts', (int) $attempt['id'], [
-        'submitted_at' => $submittedAt,
-        'auto_submitted' => $automatic ? 1 : 0,
-        'mcq_points' => $score['mcq'],
-        'score' => final_score($score['mcq'], null, $score['total'], $score['has_essay']),
-    ]);
+    $pdo = db();
+    $pdo->beginTransaction();
+    try {
+        $locked = one('SELECT * FROM exam_attempts WHERE id = ? FOR UPDATE', [$attempt['id']]);
+        if (!$locked['submitted_at']) {
+            $questions = all('SELECT id, type, correct_index, points FROM questions WHERE exam_id = ?', [$locked['exam_id']]);
+            $score = score_attempt($questions, json_decode($locked['answers'], true) ?: []);
+            $submittedAt = gmdate('Y-m-d H:i:s', min(time(), ts($locked['deadline_at']) + EXAM_GRACE_SECONDS));
+            update('exam_attempts', (int) $locked['id'], [
+                'submitted_at' => $submittedAt,
+                'auto_submitted' => $automatic ? 1 : 0,
+                'mcq_points' => $score['mcq'],
+                'score' => final_score($score['mcq'], null, $score['total'], $score['has_essay']),
+            ]);
+        }
+        $pdo->commit();
+    } catch (Throwable $err) {
+        $pdo->rollBack();
+        throw $err;
+    }
     return one('SELECT * FROM exam_attempts WHERE id = ?', [$attempt['id']]);
 }
 

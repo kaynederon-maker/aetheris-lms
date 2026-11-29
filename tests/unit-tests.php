@@ -61,7 +61,18 @@ check('the timer never runs past the exam window', attempt_deadline(1000, 60, 28
 check('a rubric that adds up to 100 is accepted', count(parse_rubric("Correctness | 60\nStyle | 40")) === 2);
 check('a rubric that does not add up to 100 is rejected', throws(fn () => parse_rubric('Correctness | 60')));
 
-$zip = fn ($entry) => "PK\x03\x04....{$entry}document.xml";
+function make_zip(array $names): string
+{
+    $local = '';
+    $central = '';
+    foreach ($names as $name) {
+        $offset = strlen($local);
+        $local .= pack('VvvvvvVVVvv', 0x04034b50, 20, 0, 0, 0, 0, crc32('x'), 1, 1, strlen($name), 0) . $name . 'x';
+        $central .= pack('VvvvvvvVVVvvvvvVV', 0x02014b50, 20, 20, 0, 0, 0, 0, crc32('x'), 1, 1, strlen($name), 0, 0, 0, 0, 0, $offset) . $name;
+    }
+    return $local . $central . pack('VvvvvVVv', 0x06054b50, 0, 0, count($names), count($names), strlen($central), strlen($local), 0);
+}
+$zip = fn ($entry) => make_zip(['[Content_Types].xml', "{$entry}document.xml"]);
 check('PDFs are recognised by their first bytes', sniff_file('%PDF-1.7 ...') === 'pdf');
 check('Word files are recognised', sniff_file($zip('word/')) === 'docx');
 check('source code is recognised as text', sniff_file("print('hi')") === 'code');

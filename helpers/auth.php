@@ -1,6 +1,8 @@
 <?php
 
 const SESSION_IDLE_SECONDS = 8 * 3600;
+const DEVICE_COOKIE = 'aetheris_device';
+const DEVICE_COOKIE_SECONDS = 180 * 86400;
 
 function start_session(): void
 {
@@ -47,6 +49,24 @@ function log_in(array $user): void
     $_SESSION['user_id'] = (int) $user['id'];
     $_SESSION['session_version'] = (int) $user['session_version'];
     unset($_SESSION['csrf']);
+}
+
+function device_token(int $userId): string
+{
+    return $userId . '.' . hash_hmac('sha256', "device:$userId", app_secret());
+}
+
+function remember_device(int $userId): void
+{
+    setcookie(DEVICE_COOKIE, device_token($userId), [
+        'expires' => time() + DEVICE_COOKIE_SECONDS, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict',
+    ]);
+}
+
+function is_known_device(?array $user): bool
+{
+    $cookie = $_COOKIE[DEVICE_COOKIE] ?? null;
+    return $user && is_string($cookie) && hash_equals(device_token((int) $user['id']), $cookie);
 }
 
 function log_out(): void

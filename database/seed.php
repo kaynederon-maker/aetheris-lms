@@ -1,5 +1,10 @@
 <?php
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit;
+}
+
 define('ROOT', dirname(__DIR__));
 date_default_timezone_set('UTC');
 foreach (['database', 'rules', 'uploads'] as $helper) {

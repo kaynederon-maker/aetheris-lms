@@ -1,0 +1,5 @@
+Require all granted
+
+<IfModule mod_headers.c>
+    Header set X-Content-Type-Options "nosniff"
+</IfModule>

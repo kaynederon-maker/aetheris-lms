@@ -2,7 +2,7 @@
 
 $user = require_login();
 $uid = (int) $user['id'];
-$month = preg_match('/^\d{4}-\d{2}$/', $_GET['m'] ?? '') ? $_GET['m'] : local_date(null)->format('Y-m');
+$month = is_string($_GET['m'] ?? null) && preg_match('/^(19|20)\d{2}-(0[1-9]|1[0-2])$/', $_GET['m']) ? $_GET['m'] : local_date(null)->format('Y-m');
 $first = new DateTime("$month-01", new DateTimeZone(APP_TIMEZONE));
 $from = (clone $first)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
 $to = (clone $first)->modify('+1 month')->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');

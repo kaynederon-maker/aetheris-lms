@@ -39,7 +39,7 @@ echo page_header('Profile and settings', $user['email'] . ' · ' . strtolower($u
         <div class="card card-pad">
             <?= form_start('change_password') ?>
                 <label class="field"><span class="label">Current password</span><input class="input" type="password" name="current_password" required autocomplete="current-password"></label>
-                <label class="field"><span class="label">New password</span><input class="input" type="password" name="new_password" required minlength="10" autocomplete="new-password"><span class="hint"><?= e(PASSWORD_HINT) ?></span></label>
+                <label class="field"><span class="label">New password</span><input class="input" type="password" name="new_password" required minlength="10" maxlength="72" autocomplete="new-password"><span class="hint"><?= e(PASSWORD_HINT) ?></span></label>
                 <p class="small faint">Changing your password signs you out on every other device.</p>
                 <button class="btn btn-primary" type="submit">Change password</button>
             </form>

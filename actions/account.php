@@ -11,10 +11,12 @@ function action_login(): void
     $pairKey = "login:$email:$ip";
     $wait = 'Too many sign-in attempts. Wait 15 minutes and try again.';
     limit_or_fail($pairKey, 5, 900, $wait);
-    limit_or_fail("login-account:$email", 30, 900, $wait);
     limit_or_fail("login-ip:$ip", 100, 900, $wait);
 
     $user = one('SELECT * FROM users WHERE email = ?', [$email]);
+    if (!is_known_device($user)) {
+        limit_or_fail("login-account:$email", 30, 900, $wait);
+    }
     $valid = password_verify($password, $user['password_hash'] ?? DUMMY_HASH);
     if (!$user || !$valid) {
         audit('login_failed', $email);
@@ -26,6 +28,7 @@ function action_login(): void
     }
     clear_rate_limit($pairKey);
     log_in($user);
+    remember_device((int) $user['id']);
     audit('login', null, (int) $user['id']);
     done('Welcome back, ' . $user['name'] . '.', url('dashboard'), ['role' => $user['role']]);
 }
@@ -57,6 +60,7 @@ function action_register(): void
         'password_hash' => password_hash($password, PASSWORD_BCRYPT, BCRYPT_COST), 'created_at' => now(),
     ]);
     log_in(one('SELECT * FROM users WHERE id = ?', [$id]));
+    remember_device($id);
     audit('register', $email, $id);
     done('Your account is ready. Join your first class with the code from your lecturer.', url('courses'), ['role' => 'STUDENT']);
 }
