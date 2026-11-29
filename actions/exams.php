@@ -100,7 +100,11 @@ function action_save_exam(): void
         }
         $answers[(int) $questionId] = is_int($answer) ? max(0, min(10, $answer)) : mb_substr(clean_text((string) $answer), 0, 20000);
     }
-    query('UPDATE exam_attempts SET answers = ?, tab_switches = tab_switches + ? WHERE id = ?', [json_encode($answers), input('tab_switch') ? 1 : 0, $attempt['id']]);
+    $saved = query('UPDATE exam_attempts SET answers = ?, tab_switches = tab_switches + ? WHERE id = ? AND submitted_at IS NULL',
+        [json_encode($answers), input('tab_switch') ? 1 : 0, $attempt['id']])->rowCount();
+    if (!$saved && value('SELECT submitted_at FROM exam_attempts WHERE id = ?', [$attempt['id']])) {
+        fail('This exam has already been submitted.', 409);
+    }
     json_out(['ok' => true, 'saved_at' => gmdate('c')]);
 }
 

@@ -9,7 +9,7 @@ services:
       DB_NAME: aetheris
       DB_USER: aetheris
       DB_PASS: ${DB_PASS:-aetheris_dev_password}
-      APP_ENV: ${APP_ENV:-development}
+      APP_ENV: ${APP_ENV:-production}
     volumes:
       - uploads:/var/www/html/storage/uploads
     depends_on:

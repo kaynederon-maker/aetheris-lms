@@ -20,8 +20,20 @@ function sniff_file(string $bytes): ?string
     if (str_starts_with($bytes, '%PDF-')) {
         return 'pdf';
     }
-    if (str_starts_with($bytes, "PK\x03\x04")) {
-        return str_contains($bytes, 'word/') ? 'docx' : (str_contains($bytes, 'ppt/') ? 'pptx' : 'zip');
+    if (str_starts_with($bytes, "PK\x03\x04") || str_starts_with($bytes, "PK\x05\x06")) {
+        $entries = zip_entries($bytes);
+        if ($entries === null) {
+            return null;
+        }
+        if (in_array('[Content_Types].xml', $entries, true)) {
+            if (in_array('word/document.xml', $entries, true)) {
+                return 'docx';
+            }
+            if (in_array('ppt/presentation.xml', $entries, true)) {
+                return 'pptx';
+            }
+        }
+        return 'zip';
     }
     $head = substr($bytes, 0, 65536);
     if ($bytes !== '' && !str_contains($head, "\0")) {
@@ -32,6 +44,37 @@ function sniff_file(string $bytes): ?string
         }
     }
     return null;
+}
+
+function zip_entries(string $bytes): ?array
+{
+    $len = strlen($bytes);
+    $eocd = strrpos(substr($bytes, max(0, $len - 65557)), "PK\x05\x06");
+    if ($eocd === false) {
+        return null;
+    }
+    $eocd += max(0, $len - 65557);
+    if ($eocd + 22 > $len) {
+        return null;
+    }
+    $end = unpack('vdisk/vcdDisk/vdiskEntries/ventries/Vsize/Voffset', substr($bytes, $eocd + 4, 16));
+    if ($end['entries'] === 0xFFFF || $end['offset'] === 0xFFFFFFFF) {
+        return [];
+    }
+    if ($end['offset'] + $end['size'] > $eocd || $end['entries'] > 20000) {
+        return null;
+    }
+    $names = [];
+    $pos = $end['offset'];
+    for ($i = 0; $i < $end['entries']; $i++) {
+        if ($pos + 46 > $eocd || substr($bytes, $pos, 4) !== "PK\x01\x02") {
+            return null;
+        }
+        $h = unpack('vnameLen/vextraLen/vcommentLen', substr($bytes, $pos + 28, 6));
+        $names[] = substr($bytes, $pos + 46, $h['nameLen']);
+        $pos += 46 + $h['nameLen'] + $h['extraLen'] + $h['commentLen'];
+    }
+    return $names;
 }
 
 function check_upload(string $name, string $bytes, array $allowedKinds): array

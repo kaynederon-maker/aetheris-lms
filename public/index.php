@@ -53,6 +53,9 @@ try {
         if (!isset(GET_ACTIONS[$getAction])) {
             fail('Unknown action.', 404);
         }
+        if ($user && $user['must_change_password']) {
+            fail('Choose a new password on your profile before continuing.', 403);
+        }
         require ROOT . '/actions/' . GET_ACTIONS[$getAction] . '.php';
         ('action_' . $getAction)();
         exit;

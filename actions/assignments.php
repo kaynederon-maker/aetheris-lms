@@ -40,17 +40,23 @@ function action_submit_assignment(): void
     limit_or_fail('upload:' . $user['id'], 20, 600, 'Too many uploads. Wait a few minutes and try again.');
 
     $fileId = save_upload('file', explode(',', $assignment['allowed_types']), (int) $user['id']) ?? fail('Choose a file to upload.', 422);
-    $previous = one('SELECT * FROM submissions WHERE assignment_id = ? AND student_id = ?', [$assignment['id'], $user['id']]);
+    $pdo = db();
+    $pdo->beginTransaction();
     try {
+        $previous = one('SELECT * FROM submissions WHERE assignment_id = ? AND student_id = ? FOR UPDATE', [$assignment['id'], $user['id']]);
         if ($previous) {
             update('submissions', (int) $previous['id'], ['file_id' => $fileId, 'submitted_at' => now(), 'score' => null, 'rubric_scores' => null, 'feedback' => null, 'graded_at' => null]);
-            delete_file((int) $previous['file_id']);
         } else {
             insert('submissions', ['assignment_id' => $assignment['id'], 'student_id' => $user['id'], 'file_id' => $fileId, 'submitted_at' => now()]);
         }
+        $pdo->commit();
     } catch (PDOException $err) {
+        $pdo->rollBack();
         delete_file($fileId);
         fail('Another upload for this assignment is in progress. Refresh and try again.', 409);
+    }
+    if ($previous) {
+        delete_file((int) $previous['file_id']);
     }
     audit($previous ? 'submission_replaced' : 'submission_created', $assignment['title']);
     done('Submitted. Your file has been received.');
