@@ -1,3 +1,13 @@
 .git
+.gitignore
 .env
+.env.*
 storage
+strix_runs
+tests
+*.md
+Dockerfile
+docker-compose*.yml
+.dockerignore
+.vscode
+.idea

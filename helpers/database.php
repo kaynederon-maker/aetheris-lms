@@ -76,6 +76,20 @@ function insert(string $table, array $row): int
     return (int) db()->lastInsertId();
 }
 
+// Insert unless a UNIQUE / PRIMARY key already holds the row. Returns the new id, or 0 when the row
+// already existed (e.g. a double-click or two tabs racing), so callers never hit a duplicate-key 500.
+function insert_ignore(string $table, array $row): int
+{
+    try {
+        return insert($table, $row) ?: 1;
+    } catch (PDOException $err) {
+        if ((int) ($err->errorInfo[1] ?? 0) === 1062) {
+            return 0;
+        }
+        throw $err;
+    }
+}
+
 function update(string $table, int $id, array $row): void
 {
     $table = sql_identifier($table);

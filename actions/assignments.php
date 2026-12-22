@@ -38,12 +38,22 @@ function action_submit_assignment(): void
         fail('The deadline has passed. Submissions for this assignment are closed.', 403);
     }
     limit_or_fail('upload:' . $user['id'], 20, 600, 'Too many uploads. Wait a few minutes and try again.');
+    $graded = 'The lecturer has already graded this submission, so it is locked. Ask your lecturer if you need to hand in a new version.';
+    if (value('SELECT score IS NOT NULL FROM submissions WHERE assignment_id = ? AND student_id = ?', [$assignment['id'], $user['id']])) {
+        audit('graded_resubmit_rejected', $assignment['title']);
+        fail($graded, 409);
+    }
 
     $fileId = save_upload('file', explode(',', $assignment['allowed_types']), (int) $user['id']) ?? fail('Choose a file to upload.', 422);
     $pdo = db();
     $pdo->beginTransaction();
     try {
         $previous = one('SELECT * FROM submissions WHERE assignment_id = ? AND student_id = ? FOR UPDATE', [$assignment['id'], $user['id']]);
+        if ($previous && $previous['score'] !== null) {
+            $pdo->rollBack(); // graded between the check above and this lock
+            delete_file($fileId);
+            fail($graded, 409);
+        }
         if ($previous) {
             update('submissions', (int) $previous['id'], ['file_id' => $fileId, 'submitted_at' => now(), 'score' => null, 'rubric_scores' => null, 'feedback' => null, 'graded_at' => null]);
         } else {

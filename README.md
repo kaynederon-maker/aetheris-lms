@@ -24,12 +24,14 @@ You only need Docker Desktop. The `web` container runs PHP 8.2 with Apache, and 
 ```bash
 git clone https://github.com/kaynederon-maker/aetheris-lms.git
 cd aetheris-lms
-cp .env.example .env
+cp .env.example .env        # then fill in DB_PASS, DB_ROOT_PASS and APP_KEY (random values, see the file)
 docker compose up -d --build
-docker compose exec web php database/seed.php
+docker compose exec -e ALLOW_DEMO_SEED=1 web php database/seed.php
 ```
 
 Then open http://localhost:8080. MySQL creates the tables from `database/schema.sql` on its first start. Its port isn't published, so only the web container can reach it. `docker compose down` stops everything, and `docker compose down -v` also deletes the database and uploads.
+
+The containers are hardened: there are no default passwords (compose stops if one is missing), the web container runs as `www-data` on a read-only filesystem with all Linux capabilities dropped and `no-new-privileges`, both containers have memory and process limits, the database sits on an internal network, and port 8080 only listens on `127.0.0.1`. For a public deployment, put a TLS proxy in front and set `TRUST_PROXY=1`, so cookies stay `Secure` and HSTS is sent.
 
 ### With XAMPP
 
@@ -160,13 +162,7 @@ php tests/e2e-tests.php
 php database/seed.php
 ```
 
-With Docker, run them inside the web container:
-
-```bash
-docker compose exec web php tests/unit-tests.php
-docker compose exec -e BASE_URL=http://localhost web php tests/e2e-tests.php
-docker compose exec web php database/seed.php
-```
+The Docker image leaves `tests/` out on purpose (see `.dockerignore`), so run the tests with the local PHP setup above.
 
 The unit tests cover the consultation steps, file type detection, path tricks, passwords, exam scoring, rubrics and the Markdown renderer.
 
