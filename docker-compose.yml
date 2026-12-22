@@ -1,39 +1,68 @@
+# Hardened setup. Copy .env.example to .env and fill in every value first: there are no default passwords,
+# and "docker compose up" stops with an error if one is missing.
+x-hardening: &hardening
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  pids_limit: 200
+  restart: unless-stopped
+
 services:
   web:
+    <<: *hardening
     build: .
     ports:
-      - "8080:80"
+      # Only reachable from this computer. In production, put a TLS proxy in front and set TRUST_PROXY=1.
+      - "127.0.0.1:8080:8080"
     environment:
       DB_HOST: db
       DB_PORT: "3306"
       DB_NAME: aetheris
       DB_USER: aetheris
-      DB_PASS: ${DB_PASS:-aetheris_dev_password}
+      DB_PASS: ${DB_PASS:?Set DB_PASS in .env}
+      APP_KEY: ${APP_KEY:?Set APP_KEY in .env (64 hex chars)}
       APP_ENV: ${APP_ENV:-production}
+      TRUST_PROXY: ${TRUST_PROXY:-0}
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /var/run/apache2:uid=33,gid=33
+      - /var/lock/apache2:uid=33,gid=33
     volumes:
       - uploads:/var/www/html/storage/uploads
+    mem_limit: 512m
+    cpus: 1.0
+    networks: [frontend, backend]
     depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
 
   db:
+    <<: *hardening
     image: mysql:8.0
-    command: --default-time-zone=+00:00
+    command: --default-time-zone=+00:00 --local-infile=0 --skip-symbolic-links
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE]   # only what the MySQL entrypoint needs to drop to the mysql user
     environment:
       MYSQL_DATABASE: aetheris
       MYSQL_USER: aetheris
-      MYSQL_PASSWORD: ${DB_PASS:-aetheris_dev_password}
-      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:-change_this_root_password}
+      MYSQL_PASSWORD: ${DB_PASS:?Set DB_PASS in .env}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASS:?Set DB_ROOT_PASS in .env}
     volumes:
       - db-data:/var/lib/mysql
       - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    mem_limit: 1g
+    networks: [backend]                               # no published port; only the web container can reach it
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD --silent"]
       interval: 5s
       timeout: 5s
       retries: 30
-    restart: unless-stopped
+
+networks:
+  frontend:
+  backend:
+    internal: true
 
 volumes:
   db-data:

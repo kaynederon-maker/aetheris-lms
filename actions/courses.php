@@ -13,9 +13,8 @@ function action_join_course(): void
         audit('join_bad_code');
         fail('No class matches that code. Check it with your lecturer.', 404);
     }
-    $already = value('SELECT 1 FROM enrollments WHERE user_id = ? AND course_id = ?', [$user['id'], $course['id']]);
+    $already = !insert_ignore('enrollments', ['user_id' => $user['id'], 'course_id' => $course['id'], 'created_at' => now()]);
     if (!$already) {
-        insert('enrollments', ['user_id' => $user['id'], 'course_id' => $course['id'], 'created_at' => now()]);
         audit('joined_course', $course['code']);
     }
     done($already ? "You are already in {$course['code']}." : "You joined {$course['code']}.", url('course', ['id' => $course['id']]), ['id' => (int) $course['id']]);

@@ -81,10 +81,13 @@ try {
     http_response_code($err->status === 403 ? 403 : 404);
     require ROOT . '/pages/not-found.php';
 } catch (Throwable $err) {
-    error_log('[aetheris] ' . $err);
+    // Safety net: a duplicate-key race (MySQL 1062) that an action does not handle itself is a 409, not a crash.
+    $duplicate = $err instanceof PDOException && (int) ($err->errorInfo[1] ?? 0) === 1062;
+    $duplicate || error_log('[aetheris] ' . $err);
+    $message = $duplicate ? 'This was already saved. Refresh the page to see it.' : 'Something went wrong. Please try again.';
     if (wants_json()) {
-        json_out(['ok' => false, 'error' => 'Something went wrong. Please try again.'], 500);
+        json_out(['ok' => false, 'error' => $message], $duplicate ? 409 : 500);
     }
-    http_response_code(500);
-    echo '<!doctype html><meta charset="utf-8"><title>Error</title><p style="font-family:sans-serif;padding:2rem">Something went wrong. Please go back and try again.</p>';
+    http_response_code($duplicate ? 409 : 500);
+    echo '<!doctype html><meta charset="utf-8"><title>Error</title><p style="font-family:sans-serif;padding:2rem">' . $message . '</p>';
 }

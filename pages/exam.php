@@ -30,7 +30,8 @@ if (can_manage($role)):
                 <div class="card card-pad">
                     <div class="row" style="padding:0;min-height:0"><?= avatar($x['name'], $x['avatar']) ?>
                         <span class="row-main"><span class="strong"><?= e($x['name']) ?></span><span class="faint small"><?= $x['submitted_at'] ? 'Submitted <span class="mono">' . e(fmt_datetime($x['submitted_at'])) . '</span>' . ($x['auto_submitted'] ? ' (time ran out)' : '') : 'In progress' ?></span></span>
-                        <?= $x['tab_switches'] ? badge($x['tab_switches'] . ' tab switches', 'warn') : '' ?>
+                        <?= $x['tab_switches'] ? badge('Left the exam window ' . $x['tab_switches'] . ($x['tab_switches'] == 1 ? ' time' : ' times'), 'warn') : '' ?>
+                        <?= $x['heartbeat_gaps'] ? badge($x['heartbeat_gaps'] . ($x['heartbeat_gaps'] == 1 ? ' connection gap' : ' connection gaps'), 'warn') : '' ?>
                         <?= badge('Multiple choice: ' . ($x['mcq_points'] ?? '-')) ?>
                         <?= $x['score'] !== null ? badge($x['score'] . ' / 100', 'success') : ($x['submitted_at'] && $essays ? badge('Essay to mark', 'accent') : '') ?>
                     </div>

@@ -2,7 +2,7 @@
 
 const SESSION_IDLE_SECONDS = 8 * 3600;
 const DEVICE_COOKIE = 'aetheris_device';
-const DEVICE_COOKIE_SECONDS = 180 * 86400;
+const DEVICE_COOKIE_SECONDS = 30 * 86400;
 
 function start_session(): void
 {
@@ -10,7 +10,7 @@ function start_session(): void
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',
-        'secure' => is_https(),
+        'secure' => cookie_secure(),
         'httponly' => true,
         'samesite' => 'Strict',
     ]);
@@ -51,28 +51,40 @@ function log_in(array $user): void
     unset($_SESSION['csrf']);
 }
 
-function device_token(int $userId): string
+// The token is bound to session_version and the password hash, so changing the password,
+// "sign out everywhere" (end_all_sessions) and admin deactivation all invalidate old device cookies.
+function device_token(array $user): string
 {
-    return $userId . '.' . hash_hmac('sha256', "device:$userId", app_secret());
+    $id = (int) $user['id'];
+    return $id . '.' . hash_hmac('sha256', "device:$id:{$user['session_version']}:{$user['password_hash']}", app_secret());
 }
 
-function remember_device(int $userId): void
+function device_cookie_options(int $expires): array
 {
-    setcookie(DEVICE_COOKIE, device_token($userId), [
-        'expires' => time() + DEVICE_COOKIE_SECONDS, 'path' => '/', 'secure' => is_https(), 'httponly' => true, 'samesite' => 'Strict',
-    ]);
+    return ['expires' => $expires, 'path' => '/', 'secure' => cookie_secure(), 'httponly' => true, 'samesite' => 'Strict'];
+}
+
+function remember_device(array $user): void
+{
+    setcookie(DEVICE_COOKIE, device_token($user), device_cookie_options(time() + DEVICE_COOKIE_SECONDS));
+}
+
+function forget_device(): void
+{
+    setcookie(DEVICE_COOKIE, '', device_cookie_options(time() - 3600));
 }
 
 function is_known_device(?array $user): bool
 {
     $cookie = $_COOKIE[DEVICE_COOKIE] ?? null;
-    return $user && is_string($cookie) && hash_equals(device_token((int) $user['id']), $cookie);
+    return $user && is_string($cookie) && hash_equals(device_token($user), $cookie);
 }
 
 function log_out(): void
 {
     $_SESSION = [];
     session_regenerate_id(true);
+    forget_device();
 }
 
 function end_all_sessions(int $userId): void
@@ -93,6 +105,7 @@ function require_role(string ...$roles): array
 {
     $user = require_login();
     if (!in_array($user['role'], $roles, true)) {
+        audit_denied('forbidden_page', (string) ($_GET['page'] ?? ''));
         redirect('index.php?page=dashboard');
     }
     return $user;
@@ -105,6 +118,7 @@ function action_user(string ...$roles): array
         fail('Please sign in again.', 401);
     }
     if ($roles && !in_array($user['role'], $roles, true)) {
+        audit_denied('forbidden_action', (string) (input('action') ?? ''));
         fail('You do not have permission for this action.', 403);
     }
     return $user;
@@ -146,9 +160,11 @@ function require_course(array $user, int $courseId, bool $manage = false): strin
 {
     $role = course_role($user, $courseId);
     if (!$role) {
+        audit_denied('course_access_denied', "course $courseId");
         fail('Course not found.', 404);
     }
     if ($manage && !can_manage($role)) {
+        audit_denied('forbidden_action', "manage course $courseId");
         fail('Only the course lecturer can do this.', 403);
     }
     return $role;

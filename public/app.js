@@ -223,15 +223,16 @@ if (exam) {
     const answers = {};
     $$("[data-question]", exam).forEach((el) => {
       if (el.type === "radio") { if (el.checked) answers[el.dataset.question] = Number(el.value); }
-      else if (el.value.trim()) answers[el.dataset.question] = el.value;
+      // Empty essays are sent as "" so the server clears the saved text instead of keeping the old answer.
+      else answers[el.dataset.question] = el.value.trim() ? el.value : "";
     });
     return answers;
   };
-  const showCount = () => (answeredEl.textContent = Object.keys(collect()).length);
+  const showCount = () => (answeredEl.textContent = Object.values(collect()).filter((a) => a !== "").length);
   const showSwitches = () => {
     if (!switches) return;
     warning.hidden = false;
-    $("span", warning).textContent = `You have left this tab ${switches} ${switches === 1 ? "time" : "times"}. Your lecturer can see this.`;
+    $("span", warning).textContent = `You have left the exam window ${switches} ${switches === 1 ? "time" : "times"}. Your lecturer can see this.`;
   };
 
   async function save() {
@@ -255,13 +256,21 @@ if (exam) {
     saveTimer = setTimeout(save, 700);
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); finish(); });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden && !finishing) {
-      switches++;
-      showSwitches();
-      post("save_exam", { exam_id: exam.dataset.exam, tab_switch: true });
-    }
-  });
+  // "blur" also fires when the student clicks another app in split screen or a second monitor,
+  // which "visibilitychange" alone misses. One alt-tab fires both events, so count it once.
+  let away = false;
+  const leave = (reason) => {
+    if (away || finishing) return;
+    away = true;
+    switches++;
+    showSwitches();
+    post("save_exam", { exam_id: exam.dataset.exam, tab_switch: true, reason });
+  };
+  document.addEventListener("visibilitychange", () => (document.hidden ? leave("hidden") : (away = false)));
+  window.addEventListener("blur", () => leave("blur"));
+  window.addEventListener("focus", () => (away = false));
+  // Heartbeat: the server counts any silence longer than 45 s as a gap (see HEARTBEAT_GAP_SECONDS).
+  setInterval(() => finishing || post("save_exam", { exam_id: exam.dataset.exam }), 15_000);
   setInterval(() => {
     const left = deadline - Date.now();
     timerEl.textContent = formatLeft(left);

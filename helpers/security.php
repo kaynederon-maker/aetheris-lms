@@ -18,9 +18,22 @@ function e(mixed $text): string
     return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
+// Cookies get the Secure flag on HTTPS, and always in production, so a production deploy that is
+// reached over plain HTTP simply cannot keep a session (it fails closed instead of leaking cookies).
+// Browsers treat http://localhost as a secure origin, so the local Docker run still works.
+function cookie_secure(): bool
+{
+    return is_https() || getenv('APP_ENV') === 'production';
+}
+
 function is_https(): bool
 {
-    return !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off';
+    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+        return true;
+    }
+    // Behind a TLS reverse proxy (nginx / Caddy / a load balancer) the scheme arrives in X-Forwarded-Proto.
+    // Only trusted when TRUST_PROXY=1, i.e. when the app port is not reachable from outside the proxy.
+    return getenv('TRUST_PROXY') === '1' && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
 }
 
 function send_security_headers(bool $allowFramingBySelf = false, bool $strictPdfSandbox = false): void
@@ -52,6 +65,7 @@ function check_csrf(): void
 {
     $sent = $_POST['csrf'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '';
     if (!is_string($sent) || !hash_equals(csrf_token(), $sent)) {
+        audit_denied('csrf_rejected', (string) (input('action') ?? ''));
         fail('Your session expired. Reload the page and try again.', 403);
     }
     $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
@@ -59,6 +73,7 @@ function check_csrf(): void
         $o = parse_url($origin);
         $hostPort = ($o['host'] ?? '') . (isset($o['port']) ? ':' . $o['port'] : '');
         if ($hostPort !== ($_SERVER['HTTP_HOST'] ?? '')) {
+            audit_denied('cross_site_blocked', mb_substr((string) $origin, 0, 120));
             fail('Cross-site request blocked.', 403);
         }
     }
@@ -238,8 +253,12 @@ function app_secret(): string
             @chmod($file, 0600);
         } else {
             usleep(50000);
-            $key = trim((string) file_get_contents($file));
+            $key = trim((string) @file_get_contents($file));
         }
+    }
+    if (strlen($key) < 64) {
+        // Never sign tokens with an empty or short key (it would make device tokens forgeable).
+        throw new RuntimeException('No app key: set APP_KEY (32+ chars) or make storage/ writable.');
     }
     return $secret = $key;
 }
@@ -263,6 +282,19 @@ function audit(string $action, ?string $target = null, ?int $actorId = null): vo
             'ip' => client_ip(),
             'created_at' => now(),
         ]);
+    } catch (Throwable $err) {
+        error_log('[audit] could not write ' . $action . ': ' . $err->getMessage());
+    }
+}
+
+// Blocked requests (CSRF, cross-site, wrong role, other people's data) are logged too,
+// but at most 60 rows per IP per 5 minutes so an attacker cannot flood audit_log.
+function audit_denied(string $action, ?string $target = null): void
+{
+    try {
+        if (rate_limit('audit-deny:' . client_ip(), 60, 300)) {
+            audit($action, $target);
+        }
     } catch (Throwable $err) {
         error_log('[audit] could not write ' . $action . ': ' . $err->getMessage());
     }

@@ -239,5 +239,31 @@ foreach ([[$k, 'dashboard'], [$k, 'calendar'], [$k, 'grades'], [$rina, 'assignme
     check("page $pageName loads", $r['status'] === 200 && !preg_match('/(Fatal error|Warning:|Deprecated:|Notice:)/', $r['body']));
 }
 
+// --- Patch checks (audit findings) ---
+$dupEmail = (new Client())->act('register', ['name' => 'Someone New', 'email' => 'kayne@student.aetheris.edu', 'student_number' => (string) random_int(2800000000, 2899999999), 'password' => 'Str0ngPassword']);
+$dupNim = (new Client())->act('register', ['name' => 'Someone New', 'email' => 'new' . time() . '@x.edu', 'student_number' => '2802405150', 'password' => 'Str0ngPassword']);
+check('sign-up gives one message for a used email and a used student number', $dupEmail['status'] === 409 && ($dupEmail['json']['error'] ?? 'a') === ($dupNim['json']['error'] ?? 'b'), $dupEmail['body'] . $dupNim['body']);
+check('a student cannot take a lecturer name', $k->act('update_profile', ['name' => 'dr rina  anggraini', 'avatar' => 'none'])['status'] === 422);
+check('a student cannot use a reserved word like Admin', $k->act('update_profile', ['name' => 'Aetheris Admin', 'avatar' => 'none'])['status'] === 422);
+check('a normal rename works', $k->act('update_profile', ['name' => 'Kayne Kusnadi', 'avatar' => 'a1'])['status'] === 200);
+check('a graded submission cannot be replaced', $k->upload('submit_assignment', ['assignment_id' => $linked], 'v2.pdf', $pdf)['status'] === 409);
+$denied = fn () => (int) value("SELECT COUNT(*) FROM audit_log WHERE action IN ('csrf_rejected', 'forbidden_action')");
+$before = $denied();
+$k->act('set_theme', ['theme' => 'nordic'], BASE, 'forged-token');
+$k->act('create_course', ['code' => 'COMP9998', 'title' => 'Nope', 'description' => '']);
+check('CSRF and permission refusals are written to audit_log', $denied() === $before + 2);
+$twice = [$nadya->act('join_course', ['code' => 'DSTR-7Q4K']), $nadya->act('join_course', ['code' => 'DSTR-7Q4K'])];
+check('joining twice is not an error', $twice[0]['status'] === 200 && $twice[1]['status'] === 200);
+check('a second start of the same exam is not an error', $shinji->act('start_exam', ['exam_id' => $exam])['status'] === 200);
+$nadya->act('start_exam', ['exam_id' => $exam]);
+$essay = value("SELECT id FROM questions WHERE exam_id = ? AND type = 'ESSAY' LIMIT 1", [$exam]);
+$nadya->act('save_exam', ['exam_id' => $exam, 'answers' => [$essay => 'first draft']]);
+$nadya->act('save_exam', ['exam_id' => $exam, 'answers' => [$essay => '']]);
+$saved = json_decode((string) value("SELECT x.answers FROM exam_attempts x JOIN users u ON u.id = x.student_id WHERE x.exam_id = ? AND u.email = 'nadya@student.aetheris.edu'", [$exam]), true);
+check('clearing an essay removes the saved answer', is_array($saved) && !array_key_exists($essay, $saved), json_encode($saved));
+check('the device cookie lasts 30 days, not 180', (bool) preg_match('/aetheris_device=[^\r\n]*Max-Age=2592000/i', $res['headers']), $res['headers']);
+$out = $k->request('index.php', ['headers' => ['Content-Type: application/json', 'X-Requested-With: fetch', 'Origin: ' . BASE, 'X-CSRF-Token: ' . $k->csrf], 'curl' => [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode(['action' => 'logout'])]]);
+check('signing out deletes the device cookie', (bool) preg_match('/Set-Cookie: aetheris_device=deleted/i', $out['headers']), $out['headers']);
+
 echo "\n$passed passed, $failed failed\n";
 exit($failed ? 1 : 0);

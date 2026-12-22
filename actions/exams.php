@@ -1,5 +1,7 @@
 <?php
 
+const HEARTBEAT_GAP_SECONDS = 45; // app.js sends a heartbeat every 15 s, so 45 s means three missed beats
+
 function action_create_exam(): void
 {
     $user = action_user('LECTURER', 'ADMIN');
@@ -69,10 +71,14 @@ function action_start_exam(): void
         fail('This exam has closed.', 403);
     }
     $ids = array_map('intval', array_column(all('SELECT id FROM questions WHERE exam_id = ?', [$exam['id']]), 'id'));
-    insert('exam_attempts', [
+    $started = insert_ignore('exam_attempts', [
         'exam_id' => $exam['id'], 'student_id' => $user['id'], 'question_order' => json_encode(shuffle_secure($ids)),
-        'started_at' => now(), 'deadline_at' => gmdate('Y-m-d H:i:s', attempt_deadline(time(), (int) $exam['duration_min'], ts($exam['closes_at']))),
+        'started_at' => now(), 'last_seen_at' => now(),
+        'deadline_at' => gmdate('Y-m-d H:i:s', attempt_deadline(time(), (int) $exam['duration_min'], ts($exam['closes_at']))),
     ]);
+    if (!$started) {
+        done('Welcome back. Your answers are saved.', $back); // a second click/tab already started it (UNIQUE one_attempt)
+    }
     audit('exam_started', $exam['title']);
     done('The timer has started. Good luck!', $back);
 }
@@ -98,10 +104,23 @@ function action_save_exam(): void
         if (!in_array((int) $questionId, $allowed, true)) {
             continue;
         }
-        $answers[(int) $questionId] = is_int($answer) ? max(0, min(10, $answer)) : mb_substr(clean_text((string) $answer), 0, 20000);
+        $text = is_int($answer) ? null : mb_substr(clean_text((string) $answer), 0, 20000);
+        if ($text === '') {
+            unset($answers[(int) $questionId]); // an essay cleared by the student is really cleared, not kept from the last save
+        } else {
+            $answers[(int) $questionId] = $text ?? max(0, min(10, $answer));
+        }
     }
-    $saved = query('UPDATE exam_attempts SET answers = ?, tab_switches = tab_switches + ? WHERE id = ? AND submitted_at IS NULL',
-        [json_encode($answers), input('tab_switch') ? 1 : 0, $attempt['id']])->rowCount();
+    // Proctoring signals. The browser sends a heartbeat every HEARTBEAT_SECONDS while the exam is open; a gap
+    // longer than HEARTBEAT_GAP_SECONDS (tab closed, laptop asleep, JS paused or blocked in DevTools) is counted
+    // here on the server, so it cannot be hidden by editing the page.
+    $gap = $attempt['last_seen_at'] && time() - ts($attempt['last_seen_at']) > HEARTBEAT_GAP_SECONDS ? 1 : 0;
+    $saved = query('UPDATE exam_attempts SET answers = ?, tab_switches = tab_switches + ?, heartbeat_gaps = heartbeat_gaps + ?, last_seen_at = ?
+        WHERE id = ? AND submitted_at IS NULL',
+        [json_encode($answers),input('tab_switch') ? 1 : 0, $gap, now(), $attempt['id']])->rowCount();
+    if (input('tab_switch')) {
+        audit('exam_focus_lost', (string) (input('reason') === 'blur' ? 'window blur' : 'tab hidden'));
+    }
     if (!$saved && value('SELECT submitted_at FROM exam_attempts WHERE id = ?', [$attempt['id']])) {
         fail('This exam has already been submitted.', 409);
     }

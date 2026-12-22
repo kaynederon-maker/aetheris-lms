@@ -41,12 +41,12 @@ function action_vote(): void
 {
     $user = action_user();
     $post = post_for($user, false);
-    if (value('SELECT 1 FROM forum_votes WHERE user_id = ? AND post_id = ?', [$user['id'], $post['id']])) {
-        query('DELETE FROM forum_votes WHERE user_id = ? AND post_id = ?', [$user['id'], $post['id']]);
-        done('Vote removed.');
+    // Try to add first; if the PRIMARY KEY says the vote exists, this click is a toggle-off. No SELECT-then-INSERT race.
+    if (insert_ignore('forum_votes', ['user_id' => $user['id'], 'post_id' => $post['id']])) {
+        done('Upvoted.');
     }
-    insert('forum_votes', ['user_id' => $user['id'], 'post_id' => $post['id']]);
-    done('Upvoted.');
+    query('DELETE FROM forum_votes WHERE user_id = ? AND post_id = ?', [$user['id'], $post['id']]);
+    done('Vote removed.');
 }
 
 function action_verify_answer(): void
