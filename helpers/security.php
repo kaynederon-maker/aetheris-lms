@@ -18,9 +18,7 @@ function e(mixed $text): string
     return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-// Cookies get the Secure flag on HTTPS, and always in production, so a production deploy that is
-// reached over plain HTTP simply cannot keep a session (it fails closed instead of leaking cookies).
-// Browsers treat http://localhost as a secure origin, so the local Docker run still works.
+// patch: dulu flag Secure cuma nyala kalau request HTTPS, sekarang di production selalu nyala
 function cookie_secure(): bool
 {
     return is_https() || getenv('APP_ENV') === 'production';
@@ -31,8 +29,7 @@ function is_https(): bool
     if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
         return true;
     }
-    // Behind a TLS reverse proxy (nginx / Caddy / a load balancer) the scheme arrives in X-Forwarded-Proto.
-    // Only trusted when TRUST_PROXY=1, i.e. when the app port is not reachable from outside the proxy.
+    // X-Forwarded-Proto cuma dipercaya kalau TRUST_PROXY=1, biar gak bisa dipalsuin dari luar proxy
     return getenv('TRUST_PROXY') === '1' && strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
 }
 
@@ -257,7 +254,6 @@ function app_secret(): string
         }
     }
     if (strlen($key) < 64) {
-        // Never sign tokens with an empty or short key (it would make device tokens forgeable).
         throw new RuntimeException('No app key: set APP_KEY (32+ chars) or make storage/ writable.');
     }
     return $secret = $key;
@@ -287,8 +283,7 @@ function audit(string $action, ?string $target = null, ?int $actorId = null): vo
     }
 }
 
-// Blocked requests (CSRF, cross-site, wrong role, other people's data) are logged too,
-// but at most 60 rows per IP per 5 minutes so an attacker cannot flood audit_log.
+// patch: dulu request yang ditolak gak dicatat, sekarang masuk audit_log tapi maksimal 60 baris per IP per 5 menit
 function audit_denied(string $action, ?string $target = null): void
 {
     try {

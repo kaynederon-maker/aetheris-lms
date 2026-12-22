@@ -1,6 +1,5 @@
 storage/
 
-# Security-scan output (Strix); not part of the project
 strix_runs/
 
 .env

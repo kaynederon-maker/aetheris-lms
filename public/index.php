@@ -81,7 +81,7 @@ try {
     http_response_code($err->status === 403 ? 403 : 404);
     require ROOT . '/pages/not-found.php';
 } catch (Throwable $err) {
-    // Safety net: a duplicate-key race (MySQL 1062) that an action does not handle itself is a 409, not a crash.
+    // patch: error duplikat (1062) yang lolos sekarang jadi 409, bukan error 500
     $duplicate = $err instanceof PDOException && (int) ($err->errorInfo[1] ?? 0) === 1062;
     $duplicate || error_log('[aetheris] ' . $err);
     $message = $duplicate ? 'This was already saved. Refresh the page to see it.' : 'Something went wrong. Please try again.';

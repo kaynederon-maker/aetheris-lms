@@ -76,8 +76,7 @@ function insert(string $table, array $row): int
     return (int) db()->lastInsertId();
 }
 
-// Insert unless a UNIQUE / PRIMARY key already holds the row. Returns the new id, or 0 when the row
-// already existed (e.g. a double-click or two tabs racing), so callers never hit a duplicate-key 500.
+// patch: dulu SELECT lalu INSERT bisa balapan dan bikin error 500, sekarang pakai INSERT IGNORE dan balikin 0 kalau datanya udah ada
 function insert_ignore(string $table, array $row): int
 {
     try {

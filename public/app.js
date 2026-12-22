@@ -223,7 +223,7 @@ if (exam) {
     const answers = {};
     $$("[data-question]", exam).forEach((el) => {
       if (el.type === "radio") { if (el.checked) answers[el.dataset.question] = Number(el.value); }
-      // Empty essays are sent as "" so the server clears the saved text instead of keeping the old answer.
+      // patch: esai kosong tetap dikirim biar server ngehapus jawaban lama
       else answers[el.dataset.question] = el.value.trim() ? el.value : "";
     });
     return answers;
@@ -256,8 +256,7 @@ if (exam) {
     saveTimer = setTimeout(save, 700);
   });
   form.addEventListener("submit", (e) => { e.preventDefault(); finish(); });
-  // "blur" also fires when the student clicks another app in split screen or a second monitor,
-  // which "visibilitychange" alone misses. One alt-tab fires both events, so count it once.
+  // patch: blur juga dihitung biar pindah aplikasi di split screen atau monitor kedua ketahuan
   let away = false;
   const leave = (reason) => {
     if (away || finishing) return;
@@ -269,7 +268,6 @@ if (exam) {
   document.addEventListener("visibilitychange", () => (document.hidden ? leave("hidden") : (away = false)));
   window.addEventListener("blur", () => leave("blur"));
   window.addEventListener("focus", () => (away = false));
-  // Heartbeat: the server counts any silence longer than 45 s as a gap (see HEARTBEAT_GAP_SECONDS).
   setInterval(() => finishing || post("save_exam", { exam_id: exam.dataset.exam }), 15_000);
   setInterval(() => {
     const left = deadline - Date.now();

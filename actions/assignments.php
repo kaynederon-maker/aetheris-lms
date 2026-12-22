@@ -39,6 +39,7 @@ function action_submit_assignment(): void
     }
     limit_or_fail('upload:' . $user['id'], 20, 600, 'Too many uploads. Wait a few minutes and try again.');
     $graded = 'The lecturer has already graded this submission, so it is locked. Ask your lecturer if you need to hand in a new version.';
+    // patch: dulu tugas yang udah dinilai masih bisa diupload ulang lewat request langsung, sekarang server nolak (409)
     if (value('SELECT score IS NOT NULL FROM submissions WHERE assignment_id = ? AND student_id = ?', [$assignment['id'], $user['id']])) {
         audit('graded_resubmit_rejected', $assignment['title']);
         fail($graded, 409);
@@ -50,7 +51,7 @@ function action_submit_assignment(): void
     try {
         $previous = one('SELECT * FROM submissions WHERE assignment_id = ? AND student_id = ? FOR UPDATE', [$assignment['id'], $user['id']]);
         if ($previous && $previous['score'] !== null) {
-            $pdo->rollBack(); // graded between the check above and this lock
+            $pdo->rollBack();
             delete_file($fileId);
             fail($graded, 409);
         }

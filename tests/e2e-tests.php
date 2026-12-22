@@ -239,7 +239,7 @@ foreach ([[$k, 'dashboard'], [$k, 'calendar'], [$k, 'grades'], [$rina, 'assignme
     check("page $pageName loads", $r['status'] === 200 && !preg_match('/(Fatal error|Warning:|Deprecated:|Notice:)/', $r['body']));
 }
 
-// --- Patch checks (audit findings) ---
+// cek hasil patch
 $dupEmail = (new Client())->act('register', ['name' => 'Someone New', 'email' => 'kayne@student.aetheris.edu', 'student_number' => (string) random_int(2800000000, 2899999999), 'password' => 'Str0ngPassword']);
 $dupNim = (new Client())->act('register', ['name' => 'Someone New', 'email' => 'new' . time() . '@x.edu', 'student_number' => '2802405150', 'password' => 'Str0ngPassword']);
 check('sign-up gives one message for a used email and a used student number', $dupEmail['status'] === 409 && ($dupEmail['json']['error'] ?? 'a') === ($dupNim['json']['error'] ?? 'b'), $dupEmail['body'] . $dupNim['body']);

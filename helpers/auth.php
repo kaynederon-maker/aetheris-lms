@@ -51,8 +51,7 @@ function log_in(array $user): void
     unset($_SESSION['csrf']);
 }
 
-// The token is bound to session_version and the password hash, so changing the password,
-// "sign out everywhere" (end_all_sessions) and admin deactivation all invalidate old device cookies.
+// patch: dulu cookie device berlaku 180 hari, sekarang 30 hari dan langsung gak berlaku kalau password atau sesi diganti
 function device_token(array $user): string
 {
     $id = (int) $user['id'];

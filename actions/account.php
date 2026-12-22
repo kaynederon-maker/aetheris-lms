@@ -10,8 +10,7 @@ function name_words(string $name): array
     return preg_split('/[^\p{L}\p{N}]+/u', mb_strtolower($name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
 }
 
-// Students may not pose as staff: no reserved words, and no copy of a lecturer or admin name
-// (compared without case, dots or extra spaces, so "dr rina anggraini" is caught too).
+// patch: dulu mahasiswa bisa pakai nama dosen/admin, sekarang nama staf dan kata kayak "dosen" atau "admin" ditolak
 function display_name_input(string $label, string $role): string
 {
     $name = text_input('name', $label, 2, 80);
@@ -72,7 +71,7 @@ function action_register(): void
     if ($problem = password_problem($password)) {
         fail($problem, 422);
     }
-    // One message for both conflicts, so sign-up cannot be used to test which emails / student numbers exist.
+    // patch: dulu pesan error email dan NIM beda jadi bisa dipakai nebak akun, sekarang pesannya disamain
     if (value('SELECT 1 FROM users WHERE email = ? OR student_number = ?', [$email, $studentNumber])) {
         audit('register_conflict', $email);
         fail(TAKEN_MESSAGE, 409);
@@ -82,7 +81,7 @@ function action_register(): void
         'password_hash' => password_hash($password, PASSWORD_BCRYPT, BCRYPT_COST), 'created_at' => now(),
     ]);
     if (!$id) {
-        fail(TAKEN_MESSAGE, 409); // a parallel sign-up with the same email or student number won the UNIQUE key
+        fail(TAKEN_MESSAGE, 409);
     }
     $new = one('SELECT * FROM users WHERE id = ?', [$id]);
     log_in($new);
@@ -143,7 +142,7 @@ function action_change_password(): void
     end_all_sessions((int) $user['id']);
     $fresh = one('SELECT * FROM users WHERE id = ?', [$user['id']]);
     log_in($fresh);
-    remember_device($fresh); // old device cookies no longer match the new password hash
+    remember_device($fresh);
     audit('password_changed');
     done('Password changed. You have been signed out on your other devices.', url('profile'));
 }

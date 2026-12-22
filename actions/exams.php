@@ -1,6 +1,6 @@
 <?php
 
-const HEARTBEAT_GAP_SECONDS = 45; // app.js sends a heartbeat every 15 s, so 45 s means three missed beats
+const HEARTBEAT_GAP_SECONDS = 45;
 
 function action_create_exam(): void
 {
@@ -77,7 +77,7 @@ function action_start_exam(): void
         'deadline_at' => gmdate('Y-m-d H:i:s', attempt_deadline(time(), (int) $exam['duration_min'], ts($exam['closes_at']))),
     ]);
     if (!$started) {
-        done('Welcome back. Your answers are saved.', $back); // a second click/tab already started it (UNIQUE one_attempt)
+        done('Welcome back. Your answers are saved.', $back);
     }
     audit('exam_started', $exam['title']);
     done('The timer has started. Good luck!', $back);
@@ -105,15 +105,14 @@ function action_save_exam(): void
             continue;
         }
         $text = is_int($answer) ? null : mb_substr(clean_text((string) $answer), 0, 20000);
+        // patch: dulu esai yang dikosongin tetap kesimpan jawaban lamanya, sekarang beneran dihapus
         if ($text === '') {
-            unset($answers[(int) $questionId]); // an essay cleared by the student is really cleared, not kept from the last save
+            unset($answers[(int) $questionId]);
         } else {
             $answers[(int) $questionId] = $text ?? max(0, min(10, $answer));
         }
     }
-    // Proctoring signals. The browser sends a heartbeat every HEARTBEAT_SECONDS while the exam is open; a gap
-    // longer than HEARTBEAT_GAP_SECONDS (tab closed, laptop asleep, JS paused or blocked in DevTools) is counted
-    // here on the server, so it cannot be hidden by editing the page.
+    // patch: dulu tab_switches cuma dari browser jadi gampang diakalin, sekarang jeda heartbeat lebih dari 45 detik dihitung di server
     $gap = $attempt['last_seen_at'] && time() - ts($attempt['last_seen_at']) > HEARTBEAT_GAP_SECONDS ? 1 : 0;
     $saved = query('UPDATE exam_attempts SET answers = ?, tab_switches = tab_switches + ?, heartbeat_gaps = heartbeat_gaps + ?, last_seen_at = ?
         WHERE id = ? AND submitted_at IS NULL',

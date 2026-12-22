@@ -2,8 +2,7 @@ FROM php:8.2-apache
 
 RUN docker-php-ext-install pdo_mysql
 
-# Apache serves only public/, listens on 8080 so it can run as www-data (no root, no NET_BIND_SERVICE),
-# hides its version, refuses TRACE and never lists directories.
+# patch: apache sekarang jalan di port 8080 sebagai www-data (bukan root), versi disembunyiin, TRACE dan listing folder dimatiin
 ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
  && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
@@ -18,7 +17,7 @@ RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
  && printf 'expose_php = Off\ndisplay_errors = Off\nupload_max_filesize = 12M\npost_max_size = 13M\nsession.cookie_httponly = 1\nsession.use_strict_mode = 1\n' \
       > "$PHP_INI_DIR/conf.d/aetheris.ini"
 
-# Code belongs to root and is read-only for the web user; only storage/ is writable.
+# kode read-only buat web, cuma storage/ yang bisa ditulis
 COPY --chown=root:root . /var/www/html
 RUN mkdir -p /var/www/html/storage/uploads && chown -R www-data:www-data /var/www/html/storage
 

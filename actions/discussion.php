@@ -41,7 +41,6 @@ function action_vote(): void
 {
     $user = action_user();
     $post = post_for($user, false);
-    // Try to add first; if the PRIMARY KEY says the vote exists, this click is a toggle-off. No SELECT-then-INSERT race.
     if (insert_ignore('forum_votes', ['user_id' => $user['id'], 'post_id' => $post['id']])) {
         done('Upvoted.');
     }
